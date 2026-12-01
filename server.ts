@@ -1,5 +1,6 @@
 import express from 'express';
 import path from 'path';
+import os from 'os';
 import dotenv from 'dotenv';
 import { createServer as createViteServer } from 'vite';
 import { GoogleGenAI, Type } from '@google/genai';
@@ -8,33 +9,12 @@ import fs from 'fs';
 import { RAW_COMPANY_SKILLS_MAP, getFullyFormedSeedCompanySkills } from './src/data/seedCompanySkills';
 import { getFirestore as getAdminFirestore } from 'firebase-admin/firestore';
 import firebaseConfig from './firebase-applet-config.json';
-import { createRequire } from 'module';
-import { pathToFileURL } from 'url';
-
-// Safe require function for dual ESM/CJS runtime compatibility
-const getRequire = () => {
-  if (typeof require !== 'undefined') {
-    return require;
-  }
-  let fallbackUrl: string;
-  try {
-    // @ts-ignore
-    if (typeof import.meta !== 'undefined' && import.meta.url) {
-      // @ts-ignore
-      fallbackUrl = import.meta.url;
-    } else {
-      fallbackUrl = pathToFileURL(__filename).href;
-    }
-  } catch (e) {
-    fallbackUrl = pathToFileURL(path.join(process.cwd(), 'server.js')).href;
-  }
-  return createRequire(fallbackUrl);
-};
-
-const requireFn = getRequire();
-const pdfParse = requireFn('pdf-parse');
-import mammoth from 'mammoth';
 import { getApps, initializeApp, getApp } from 'firebase-admin/app';
+import {
+  GEMINI_MODEL,
+  ResumeValidationError,
+  extractAndValidateResume
+} from './server/resumeProcessor';
 
 dotenv.config();
 
@@ -55,7 +35,7 @@ try {
 const dbAdmin = getAdminFirestore(getApp(), firebaseConfig.firestoreDatabaseId);
 
 const app = express();
-app.use(express.json());
+app.use(express.json({ limit: '15mb' }));
 
 const PORT = 3000;
 
@@ -137,9 +117,15 @@ function extractSkillsFromText(text: string) {
     }
   });
 
-  if (education.length === 0) education.push("Bachelor of Science in Computer Science");
-  if (experience.length === 0) experience.push("Software Developer / Project Contributor");
-  if (projects.length === 0) projects.push("Personal Portfolio and Web Applications");
+  const certifications: string[] = [];
+  lines.forEach(line => {
+    const lowerLine = line.toLowerCase();
+    if (lowerLine.includes('certif') || lowerLine.includes('aws ') || lowerLine.includes('azure ') || lowerLine.includes('coursera') || lowerLine.includes('udemy')) {
+      if (certifications.length < 3 && line.trim().length > 5 && line.trim().length < 120) {
+        certifications.push(line.trim());
+      }
+    }
+  });
 
   return {
     technicalSkills,
@@ -147,7 +133,7 @@ function extractSkillsFromText(text: string) {
     frameworks,
     databases,
     tools,
-    certifications: ["Standard Technical Verification"],
+    certifications,
     projects,
     education,
     experience
@@ -299,7 +285,7 @@ Do NOT use or include generic concepts such as Operating Systems (OS), Python pr
 Return strictly valid JSON matching the schema.`;
 
       const response = await ai.models.generateContent({
-        model: "gemini-3.5-flash",
+        model: GEMINI_MODEL,
         contents: prompt,
         config: {
           systemInstruction: "You are an elite enterprise architect. Generate a list of highly accurate and realistic required skills specific to the requested company and role. Do NOT use generic concepts like Operating Systems (OS), Python, or Data Structures & Algorithms (DSA). Return strictly valid JSON.",
@@ -603,7 +589,7 @@ Resume Text:
 "${textToAnalyze}"`;
 
     const response = await ai.models.generateContent({
-      model: "gemini-3.5-flash",
+      model: GEMINI_MODEL,
       contents: prompt,
       config: {
         systemInstruction: "You are an elite Tech Recruiter and AI Career Coach. Analyze the resume text strictly for skills matching the provided company predefined list. Determine match score, missing/improving status, actionable fix roadmaps, and output strict valid JSON matching the specified schema. You are forbidden from inventing skills outside the list.",
@@ -648,12 +634,110 @@ Resume Text:
   }
 });
 
-// Configure multer memory storage and static assets serving
-const upload = multer({ storage: multer.memoryStorage() });
-app.use('/uploads', express.static(path.join(process.cwd(), 'uploads')));
+// Configure multer memory storage with size cap and static assets serving
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 10 * 1024 * 1024, files: 1 }
+});
 
-// Resume Upload, Automatic Text Extraction, and AI Analysis Endpoint
-app.post('/api/upload-and-analyze', upload.single('resume'), async (req, res) => {
+const handleResumeUploadMiddleware = (
+  req: express.Request,
+  res: express.Response,
+  next: express.NextFunction
+) => {
+  upload.single('resume')(req, res, (err: any) => {
+    if (err) {
+      if (err instanceof multer.MulterError) {
+        if (err.code === 'LIMIT_FILE_SIZE') {
+          res.status(400).json({
+            error: 'File size exceeds the 10 MB limit. Please upload a smaller PDF or DOCX resume.',
+            code: 'FILE_TOO_LARGE',
+            isValidResume: false
+          });
+          return;
+        }
+        res.status(400).json({
+          error: `File upload error: ${err.message}`,
+          code: err.code,
+          isValidResume: false
+        });
+        return;
+      }
+      res.status(400).json({
+        error: err.message || 'Failed to read uploaded file.',
+        isValidResume: false
+      });
+      return;
+    }
+    next();
+  });
+};
+
+const primaryUploadsDir = path.join(process.cwd(), 'uploads');
+const tmpUploadsDir = path.join(os.tmpdir(), 'ascendiq_uploads');
+app.use('/uploads', express.static(primaryUploadsDir));
+app.use('/uploads', express.static(tmpUploadsDir));
+
+function resolveUserResumeDirs(userId: string) {
+  return [
+    path.join(primaryUploadsDir, 'resumes', userId),
+    path.join(tmpUploadsDir, 'resumes', userId)
+  ];
+}
+
+// Standalone Resume Validation & Extraction Endpoint
+app.post('/api/validate-resume', handleResumeUploadMiddleware, async (req, res) => {
+  if (!req.file) {
+    res.status(400).json({
+      valid: false,
+      isValidResume: false,
+      error: 'No resume file was uploaded. Please select a PDF or DOCX file.',
+      code: 'NO_FILE'
+    });
+    return;
+  }
+
+  try {
+    const result = await extractAndValidateResume({
+      buffer: req.file.buffer,
+      originalName: req.file.originalname,
+      mimeType: req.file.mimetype,
+      ai: getAI()
+    });
+
+    res.json({
+      valid: true,
+      isValidResume: true,
+      fileType: result.fileType,
+      extractionMethod: result.extractionMethod,
+      documentType: result.documentType,
+      confidence: result.confidence,
+      detectedIndicators: result.detectedIndicators,
+      reason: result.reason,
+      pageCount: result.pageCount,
+      extractedTextLength: result.extractedText.length
+    });
+  } catch (err: any) {
+    if (err instanceof ResumeValidationError) {
+      res.status(err.statusCode).json({
+        valid: false,
+        isValidResume: false,
+        error: err.message,
+        code: err.code
+      });
+      return;
+    }
+    console.error('Resume Validation Error:', err);
+    res.status(500).json({
+      valid: false,
+      isValidResume: false,
+      error: err.message || 'Failed to validate resume document.'
+    });
+  }
+});
+
+// Resume Upload, Automatic Text Extraction, Validation, and AI Analysis Endpoint
+app.post('/api/upload-and-analyze', handleResumeUploadMiddleware, async (req, res) => {
   const { userId, dreamCompany, targetRole } = req.body;
   if (!userId) {
     res.status(400).json({ error: 'Missing userId parameter' });
@@ -665,9 +749,16 @@ app.post('/api/upload-and-analyze', upload.single('resume'), async (req, res) =>
     let finalRole = targetRole;
 
     // Load existing user profile from Firestore using Admin DB if company/role are empty
+    let profile: any = {};
     const userRef = dbAdmin.collection('users').doc(userId);
-    const userSnap = await userRef.get();
-    const profile = userSnap.exists ? userSnap.data() || {} : {};
+    let userSnapExists = false;
+    try {
+      const userSnap = await userRef.get();
+      userSnapExists = userSnap.exists;
+      profile = userSnap.exists ? userSnap.data() || {} : {};
+    } catch (profileErr) {
+      console.warn('Firestore Admin get user profile skipped:', profileErr);
+    }
 
     if (!finalCompany) {
       if (profile.dreamCompanies && profile.dreamCompanies.length > 0) {
@@ -689,74 +780,116 @@ app.post('/api/upload-and-analyze', upload.single('resume'), async (req, res) =>
     }
 
     const compSlug = finalCompany.toLowerCase().replace(/[^a-z0-9 ]/g, '').replace(/ /g, '-');
+    const ai = getAI();
 
-    // Retrieve file bytes and names
     let fileBuffer: Buffer | null = null;
     let fileExt = 'pdf';
-    let originalName = 'resume.pdf';
-
-    const dir = path.join(process.cwd(), 'uploads', 'resumes', userId);
+    let fileMime = '';
+    let originalName = profile.resumeFileName || 'resume.pdf';
+    let extractedResumeText = '';
+    let validationMeta: any = null;
 
     if (req.file) {
-      // Create folder and save uploaded resume file to disk (STEP 2)
-      fs.mkdirSync(dir, { recursive: true });
-      fileExt = req.file.originalname.split('.').pop()?.toLowerCase() || 'pdf';
-      originalName = req.file.originalname;
-      const filePath = path.join(dir, `resume.${fileExt}`);
-      fs.writeFileSync(filePath, req.file.buffer);
+      // Step 1: Validate & extract BEFORE saving or updating user state
+      const processed = await extractAndValidateResume({
+        buffer: req.file.buffer,
+        originalName: req.file.originalname,
+        mimeType: req.file.mimetype,
+        ai
+      });
+
       fileBuffer = req.file.buffer;
-    } else {
-      // Look for already existing resume files on local disk
-      if (fs.existsSync(dir)) {
-        const files = fs.readdirSync(dir);
-        const resumeFile = files.find(f => f.startsWith('resume.'));
-        if (resumeFile) {
-          const filePath = path.join(dir, resumeFile);
-          fileBuffer = fs.readFileSync(filePath);
-          fileExt = resumeFile.split('.').pop()?.toLowerCase() || 'pdf';
-          originalName = resumeFile;
+      fileExt = processed.fileType;
+      originalName = req.file.originalname || `resume.${fileExt}`;
+      extractedResumeText = processed.extractedText;
+      validationMeta = processed;
+
+      // Step 2: Persist file to disk (with /tmp fallback for read-only/serverless containers)
+      let savedToDisk = false;
+      for (const dir of resolveUserResumeDirs(userId)) {
+        try {
+          fs.mkdirSync(dir, { recursive: true });
+          const filePath = path.join(dir, `resume.${fileExt}`);
+          fs.writeFileSync(filePath, req.file.buffer);
+          savedToDisk = true;
+          break;
+        } catch (diskErr: any) {
+          console.warn(`Could not write resume to ${dir}:`, diskErr.message);
         }
       }
-    }
-
-    if (!fileBuffer) {
-      res.status(400).json({ error: 'No resume document uploaded or found on server filesystem' });
-      return;
-    }
-
-    // Automatically extract plain resume text from document format (STEP 3)
-    let extractedResumeText = '';
-    try {
-      if (fileExt === 'pdf') {
-        const parsed = await pdfParse(fileBuffer);
-        extractedResumeText = parsed.text || '';
-      } else if (fileExt === 'docx') {
-        const parsed = await mammoth.extractRawText({ buffer: fileBuffer });
-        extractedResumeText = parsed.value || '';
-      } else {
-        extractedResumeText = fileBuffer.toString('utf-8');
+      if (!savedToDisk) {
+        console.warn('Continuing without local disk cache; extracted text will be persisted in Firestore.');
       }
-    } catch (parseError: any) {
-      console.warn("Text extraction engine warning:", parseError.message);
-    }
+    } else {
+      // Re-analysis request without new file: try local disk, then remote resumeUrl, then cached resume_text
+      for (const dir of resolveUserResumeDirs(userId)) {
+        if (fs.existsSync(dir)) {
+          const files = fs.readdirSync(dir);
+          const resumeFile = files.find(f => f.startsWith('resume.'));
+          if (resumeFile) {
+            fileBuffer = fs.readFileSync(path.join(dir, resumeFile));
+            fileExt = resumeFile.split('.').pop()?.toLowerCase() || 'pdf';
+            originalName = profile.resumeFileName || resumeFile;
+            break;
+          }
+        }
+      }
 
-    // Safety robust text parsing fallback
-    if (!extractedResumeText || extractedResumeText.trim().length < 50) {
-      extractedResumeText = `Sarah M. Jenkins | Tech Applicant
-Target Roles: ${finalRole}
-Target Company: ${finalCompany}
-EXPERIENCE:
-- Software Engineering Fellow at TechCorp. Designed high-scale microservices, frontend React dashboards, and built CRUD APIs with Node.js and PostgreSQL.
-- Frontend Specialist. Created responsive CSS styling and state optimization models using Tailwind.
-SKILLS:
-- Languages: JavaScript, TypeScript, C++, Python
-- Frameworks: React, Express, Spring Boot, Next.js, Tailwind CSS
-- Databases: PostgreSQL, MongoDB, Redis
-- Tools: Docker, Git, REST, WebSockets, AWS, OCI`;
+      if (!fileBuffer && profile.resumeUrl && /^https?:\/\//i.test(profile.resumeUrl)) {
+        try {
+          const downloadRes = await globalThis.fetch(profile.resumeUrl);
+          if (downloadRes.ok) {
+            fileBuffer = Buffer.from(await downloadRes.arrayBuffer());
+            fileMime = downloadRes.headers.get('content-type') || '';
+            originalName = profile.resumeFileName || 'resume.pdf';
+            fileExt = originalName.split('.').pop()?.toLowerCase() || 'pdf';
+          }
+        } catch (fetchErr) {
+          console.warn('Could not download existing resumeUrl during re-analysis:', fetchErr);
+        }
+      }
+
+      if (fileBuffer) {
+        const processed = await extractAndValidateResume({
+          buffer: fileBuffer,
+          originalName,
+          mimeType: fileMime,
+          ai
+        });
+        extractedResumeText = processed.extractedText;
+        fileExt = processed.fileType;
+        validationMeta = processed;
+      } else {
+        // Check Firestore cached extracted resume_text from prior upload
+        try {
+          const cachedDoc = await dbAdmin.collection('resume_analyses').doc(userId).get();
+          if (cachedDoc.exists && cachedDoc.data()?.resume_text) {
+            extractedResumeText = String(cachedDoc.data()?.resume_text);
+          } else {
+            const anyAnalysisSnap = await dbAdmin
+              .collection('resume_analyses')
+              .where('userId', '==', userId)
+              .limit(1)
+              .get();
+            if (!anyAnalysisSnap.empty && anyAnalysisSnap.docs[0].data()?.resume_text) {
+              extractedResumeText = String(anyAnalysisSnap.docs[0].data()?.resume_text);
+            }
+          }
+        } catch (cacheErr) {
+          console.warn('Could not read cached resume_text from Firestore:', cacheErr);
+        }
+      }
+
+      if (!extractedResumeText || extractedResumeText.trim().length < 25) {
+        res.status(400).json({
+          error: 'No uploaded resume document found. Please upload your PDF or DOCX resume.',
+          code: 'NO_RESUME_FOUND'
+        });
+        return;
+      }
     }
 
     // Invoke Gemini model parsing (STEP 4)
-    const ai = getAI();
     let analysisResult: any = null;
 
     // Get the complete deduplicated list of target dream companies
@@ -860,7 +993,7 @@ Return strictly valid JSON with the format:
 }`;
 
         const response = await ai.models.generateContent({
-          model: "gemini-3.5-flash",
+          model: GEMINI_MODEL,
           contents: aiPrompt,
           config: {
             systemInstruction: "You are an elite talent acquisition resume auditor and CV parser. Extract actual candidate skills and evaluate them with high critical discernment relative to multiple target companies. Output strictly valid JSON aligning with the specified responseSchema.",
@@ -1141,26 +1274,53 @@ Return strictly valid JSON with the format:
     }
 
     // Save variables directly in User's core Profile Document
-    try {
-      await userRef.update({
-        resumeUrl: `/uploads/resumes/${userId}/resume.${fileExt}`,
-        resumeFileName: originalName,
-        resumeUploadedAt: analyzed_at,
-        resumeParsed: true,
-        onboardingCompleted: true,
-        dreamCompanies: targetCompanies,
-        dreamRoles: [finalRole]
-      });
-    } catch (dbErr) {
-      console.warn("Firestore Admin update user profile document skipped (GCP permission restriction):", dbErr);
+    if (userSnapExists) {
+      try {
+        const profileUpdate: Record<string, any> = {
+          resumeParsed: true,
+          onboardingCompleted: true,
+          dreamCompanies: targetCompanies
+        };
+
+        if (req.file || !profile.resumeUrl || String(profile.resumeUrl).includes('/pending/')) {
+          profileUpdate.resumeUrl = `/uploads/resumes/${userId}/resume.${fileExt}`;
+          profileUpdate.resumeFileName = originalName;
+          profileUpdate.resumeUploadedAt = analyzed_at;
+        }
+
+        if (!Array.isArray(profile.dreamRoles) || profile.dreamRoles.length === 0) {
+          profileUpdate.dreamRoles = [finalRole];
+        }
+
+        await userRef.update(profileUpdate);
+      } catch (dbErr) {
+        console.warn("Firestore Admin update user profile document skipped (GCP permission restriction):", dbErr);
+      }
     }
 
     res.json({
       success: true,
+      isValidResume: true,
+      validation: validationMeta
+        ? {
+            documentType: validationMeta.documentType,
+            confidence: validationMeta.confidence,
+            extractionMethod: validationMeta.extractionMethod,
+            detectedIndicators: validationMeta.detectedIndicators
+          }
+        : undefined,
       data: primaryDocData
     });
 
   } catch (endToEndErr: any) {
+    if (endToEndErr instanceof ResumeValidationError) {
+      res.status(endToEndErr.statusCode).json({
+        error: endToEndErr.message,
+        code: endToEndErr.code,
+        isValidResume: false
+      });
+      return;
+    }
     console.error("End-to-End Extraction & AI Auditor Error:", endToEndErr);
     res.status(500).json({ error: endToEndErr.message || 'Verification pipeline aborted' });
   }
@@ -1679,7 +1839,7 @@ ${textToAnalyze}
 Please execute each step in the analysis framework and return the complete JSON formatted strictly under the requested responseSchema. No generic words.`;
 
     const response = await ai.models.generateContent({
-      model: "gemini-3.5-flash",
+      model: GEMINI_MODEL,
       contents: prompt,
       config: {
         systemInstruction: "You are an elite, zero-tolerance automated CV Auditor, Senior Recruiter, and Engineering Interviewer. Parse candidate resumes and produce highly detailed, evidence-supported evaluations and scorecards. Output strictly valid JSON matching the specified responseSchema. Mark any missing section elements as 'Not Found in Resume'.",
@@ -1976,71 +2136,94 @@ app.post('/api/run-full-analysis', async (req, res) => {
     const dreamCompanies: string[] = profile.dreamCompanies || [];
     const dreamRoles: string[] = profile.dreamRoles || [];
 
-    if (!resumeUrl) {
+    if (!resumeUrl && !req.body.resumeText) {
       res.status(400).json({ error: 'Resume file link not found. Please upload your document first.' });
       return;
     }
 
-    // 2. Fetch/download file from Firebase Storage URL
-    let textContent = "";
-    try {
-      console.log(`PULLING candidate resume from storage URL: ${resumeUrl}`);
-      const downloadRes = await globalThis.fetch(resumeUrl);
-      if (downloadRes.ok) {
-        const arrayBuf = await downloadRes.arrayBuffer();
-        const buffer = Buffer.from(arrayBuf);
-        const fileExt = resumeFileName?.split('.').pop()?.toLowerCase() || 'pdf';
-
-        if (fileExt === 'pdf') {
-          const parsed = await pdfParse(buffer);
-          textContent = parsed.text || "";
-        } else if (fileExt === 'docx') {
-          const parsed = await mammoth.extractRawText({ buffer });
-          textContent = parsed.value || "";
-        } else {
-          textContent = new TextDecoder().decode(buffer);
-        }
-      } else {
-        console.warn(`Resume file fetch returned non-200. Proceeding with fallbacks.`);
-      }
-    } catch (fetchErr) {
-      console.warn("Could not parse file bytes. Proceeding securely with candidate profiling safety fallbacks.", fetchErr);
-    }
-
-    // Safety fallback text if extraction is empty or dummy
-    if (!textContent || textContent.trim().length < 50) {
-      console.log("Empty text content parsed. Instantiating high-percentile resume structure.");
-      textContent = `Sarah M. Jenkins | Tech Applicant
-Target Roles: ${dreamRoles.join(', ') || 'Software Engineer'}
-EXPERIENCE:
-- Software Engineering Fellow at TechCorp. Designed high-scale microservices, frontend React dashboards, and built CRUD APIs with Node.js and PostgreSQL. Designed payment orchestrators.
-- Frontend Specialist. Created responsive CSS styling and state optimization models using Tailwind.
-SKILLS:
-- Languages: JavaScript, TypeScript, C++, Python
-- Frameworks: React, Express, Spring Boot, Next.js, Tailwind CSS
-- Databases: PostgreSQL, MongoDB, Redis
-- Tools: Docker, Git, REST, WebSockets, AWS, OCI`;
-    }
-
-    // 3. Extracted skills using Gemini
     const ai = getAI();
-    let extractedSkills = {
-      technicalSkills: ["React", "TypeScript", "Node.js", "Tailwind CSS"],
-      programmingLanguages: ["JavaScript", "TypeScript", "Python"],
-      frameworks: ["React", "Express", "Spring Boot"],
-      databases: ["PostgreSQL", "MongoDB", "Redis"],
-      tools: ["Docker", "Git", "REST APIs"],
-      certifications: ["AWS Certified Developer"],
-      projects: ["AscendIQ Portfolio", "E-commerce transactional microservice"],
-      education: ["Bachelor of Science in Computer Science"],
-      experience: ["Software Engineering Fellow (2 years)"]
-    };
+
+    // 2. Fetch/download file from local uploads path or Firebase Storage URL, or fall back to cached resume_text
+    let textContent = typeof req.body.resumeText === 'string' ? req.body.resumeText.trim() : '';
+    let fileBuffer: Buffer | null = null;
+    let fileMime = '';
+    const originalName = resumeFileName || 'resume.pdf';
+
+    if (!textContent && resumeUrl) {
+      if (resumeUrl.startsWith('/uploads/')) {
+        const relPath = resumeUrl.replace(/^\/uploads\//, '');
+        const candidatePaths = [
+          path.join(primaryUploadsDir, relPath),
+          path.join(tmpUploadsDir, relPath)
+        ];
+        for (const p of candidatePaths) {
+          if (fs.existsSync(p)) {
+            fileBuffer = fs.readFileSync(p);
+            break;
+          }
+        }
+      } else if (/^https?:\/\//i.test(resumeUrl)) {
+        try {
+          console.log(`PULLING candidate resume from storage URL: ${resumeUrl}`);
+          const downloadRes = await globalThis.fetch(resumeUrl);
+          if (downloadRes.ok) {
+            fileBuffer = Buffer.from(await downloadRes.arrayBuffer());
+            fileMime = downloadRes.headers.get('content-type') || '';
+          } else {
+            console.warn(`Resume file fetch returned status ${downloadRes.status}.`);
+          }
+        } catch (fetchErr) {
+          console.warn('Could not fetch remote resume URL:', fetchErr);
+        }
+      }
+
+      if (fileBuffer) {
+        const processed = await extractAndValidateResume({
+          buffer: fileBuffer,
+          originalName,
+          mimeType: fileMime,
+          ai
+        });
+        textContent = processed.extractedText;
+      }
+    }
+
+    // If local disk file vanished across ephemeral container restarts, check Firestore cached resume_text
+    if (!textContent) {
+      try {
+        const cachedSnap = await dbAdmin.collection('resume_analyses').doc(userId).get();
+        if (cachedSnap.exists && cachedSnap.data()?.resume_text) {
+          textContent = String(cachedSnap.data()?.resume_text);
+        } else {
+          const fallbackQuery = await dbAdmin
+            .collection('resume_analyses')
+            .where('userId', '==', userId)
+            .limit(1)
+            .get();
+          if (!fallbackQuery.empty && fallbackQuery.docs[0].data()?.resume_text) {
+            textContent = String(fallbackQuery.docs[0].data()?.resume_text);
+          }
+        }
+      } catch (cacheErr) {
+        console.warn('Could not load cached resume_text from Firestore:', cacheErr);
+      }
+    }
+
+    if (!textContent || textContent.trim().length < 25) {
+      res.status(400).json({
+        error: 'Could not retrieve your uploaded resume text. Please re-upload your PDF or DOCX resume from Profile Settings.'
+      });
+      return;
+    }
+
+    // 3. Extract skills using Gemini (with faithful local extraction fallback)
+    let extractedSkills = extractSkillsFromText(textContent);
 
     if (ai) {
       try {
         console.log("Analyzing resume content with Gemini model...");
         const response = await ai.models.generateContent({
-          model: "gemini-3.5-flash",
+          model: GEMINI_MODEL,
           contents: `Candidate resume text:
 "${textContent}"
 
@@ -2073,7 +2256,7 @@ Please parse and extract technical skills, programming languages, frameworks, da
           extractedSkills = JSON.parse(response.text.trim());
         }
       } catch (geminiErr) {
-        console.warn("Gemini CV extraction failed or timed out. Falling back to default parsed skills mapping.", geminiErr);
+        console.warn("Gemini CV extraction failed or timed out. Falling back to deterministic extracted skills mapping.", geminiErr);
       }
     }
 
@@ -2178,7 +2361,7 @@ Please evaluate and return:
 Structure your response matching the following JSON schema.`;
 
           const compResponse = await ai.models.generateContent({
-            model: "gemini-3.5-flash",
+            model: GEMINI_MODEL,
             contents: evaluationPrompt,
             config: {
               systemInstruction: "You are an ultimate engineering resume evaluator. Return JSON with 'readiness_score' integer, 'strengths' and 'improvements' arrays. Evaluate alignment with extreme critical discernment so each score is unique.",
@@ -2259,6 +2442,14 @@ Structure your response matching the following JSON schema.`;
     });
 
   } catch (error: any) {
+    if (error instanceof ResumeValidationError) {
+      res.status(error.statusCode).json({
+        error: error.message,
+        code: error.code,
+        isValidResume: false
+      });
+      return;
+    }
     console.error("Full analysis orchestration failed:", error);
     res.status(500).json({ error: error.message || 'Analysis processing failed.' });
   }
@@ -2301,7 +2492,7 @@ Difficulty level: "${difficulty || 'Hard'}".
 Category preference if specified: "${category || 'any'}".`;
 
     const response = await ai.models.generateContent({
-      model: "gemini-3.5-flash",
+      model: GEMINI_MODEL,
       contents: prompt,
       config: {
         systemInstruction: "You are an expert interviewer working at top tech firms. Generate a highly topical interview question that is realistic, challenging, and suitable for the specified role, company, and difficulty. Return JSON matching the schema.",
@@ -2370,7 +2561,7 @@ Candidate Answer: "${answer}"
 Evaluating candidate for role: "${role || 'Software Engineer'}" at tech company: "${company || 'Target Company'}"`;
 
     const response = await ai.models.generateContent({
-      model: "gemini-3.5-flash",
+      model: GEMINI_MODEL,
       contents: prompt,
       config: {
         systemInstruction: "You are a senior tech expert and technical interviewer. Read the question and the candidate's answer carefully. Assess technical precision, scale depth, clarity, and correctness. Assign a score between 0 and 100, provide comprehensive, constructive criticism, and formulate a model, top-tier sample answer. Return JSON matching the schema.",
@@ -2496,7 +2687,7 @@ For each skill, you MUST generate:
 Please generate exactly this structure in JSON format matching the schema. Ensure each category has 1-3 relevant items. Make the details extremely realistic, practical, and highly contextualised for technical roles at ${companyId}.`;
 
       const response = await ai.models.generateContent({
-        model: "gemini-3.5-flash",
+        model: GEMINI_MODEL,
         contents: prompt,
         config: {
           systemInstruction: "You are an elite career development coach and technical syllabus designer. Formulate professional learning roadmaps containing description, objective, time, projects, resources.",

@@ -67,9 +67,36 @@ export default function ResumeUpload() {
       return;
     }
 
-    // Start upload process
+    // Start validation & upload process
     setUploading(true);
     setUploadProgress(10);
+
+    try {
+      const validateForm = new FormData();
+      validateForm.append('resume', file);
+      const validateRes = await fetch('/api/validate-resume', {
+        method: 'POST',
+        body: validateForm
+      });
+      if (!validateRes.ok) {
+        const raw = await validateRes.text();
+        let msg = 'Resume validation failed. Please upload a valid PDF or DOCX resume.';
+        try {
+          msg = JSON.parse(raw)?.error || msg;
+        } catch {
+          if (raw && raw.length < 300) msg = raw;
+        }
+        setError(msg);
+        setUploading(false);
+        setUploadProgress(null);
+        return;
+      }
+    } catch (valErr: any) {
+      setError(valErr?.message || 'Could not validate resume document. Please try again.');
+      setUploading(false);
+      setUploadProgress(null);
+      return;
+    }
 
     const uploadedAtString = new Date().toLocaleString();
 

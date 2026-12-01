@@ -29,8 +29,24 @@ export default function StudentProfile() {
   const [showUpload, setShowUpload] = useState(false);
   const [uploadError, setUploadError] = useState('');
 
+  const parseErrorMessage = async (res: Response, fallbackMsg: string) => {
+    const raw = await res.text();
+    try {
+      const parsed = JSON.parse(raw);
+      return parsed?.error || fallbackMsg;
+    } catch {
+      return raw && raw.length < 300 ? raw : fallbackMsg;
+    }
+  };
+
   const validateAndUploadFile = async (file: File) => {
     setUploadError('');
+
+    if (file.size > 10 * 1024 * 1024) {
+      setUploadError('File size too large. The maximum supported size is 10 MB.');
+      return;
+    }
+
     setUploading(true);
     setUploadProgress(20);
 
@@ -50,6 +66,9 @@ export default function StudentProfile() {
         .filter(x => x.length > 0);
 
       formData.append('dreamCompany', compList[0] || 'Google');
+      if (compList.length > 0) {
+        formData.append('dreamCompanies', JSON.stringify(compList));
+      }
       formData.append('targetRole', rolesList[0] || 'Software Engineer');
 
       setUploadProgress(50);
@@ -59,8 +78,8 @@ export default function StudentProfile() {
       });
 
       if (!res.ok) {
-        const errData = await res.json();
-        throw new Error(errData.error || 'Server rejected file upload & analysis');
+        const msg = await parseErrorMessage(res, 'Server rejected file upload & analysis');
+        throw new Error(msg);
       }
 
       setUploadProgress(100);
@@ -101,6 +120,7 @@ export default function StudentProfile() {
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
       validateAndUploadFile(e.target.files[0]);
+      e.target.value = '';
     }
   };
 
@@ -176,6 +196,9 @@ export default function StudentProfile() {
         const formData = new FormData();
         formData.append('userId', currentUser?.uid || '');
         formData.append('dreamCompany', compList[0] || 'Google');
+        if (compList.length > 0) {
+          formData.append('dreamCompanies', JSON.stringify(compList));
+        }
         formData.append('targetRole', rolesList[0] || 'Software Engineer');
 
         const reAnalyzeRes = await fetch('/api/upload-and-analyze', {
@@ -184,7 +207,8 @@ export default function StudentProfile() {
         });
 
         if (!reAnalyzeRes.ok) {
-          throw new Error('Automated background alignment analysis could not be parsed.');
+          const msg = await parseErrorMessage(reAnalyzeRes, 'Automated background alignment analysis could not be parsed.');
+          throw new Error(msg);
         }
 
         setStatusMsg('Your Student Profile has been saved and resume successfully re-analyzed matching your new targets!');
