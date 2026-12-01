@@ -758,18 +758,22 @@ app.post('/api/upload-and-analyze', upload.single('resume'), async (req, res) =>
   }
 
   try {
-    let profile: any = {};
-    if (req.body.profile) {
-      try {
-        profile =
-          typeof req.body.profile === 'string' ? JSON.parse(req.body.profile) : req.body.profile;
-      } catch {
-        profile = {};
-      }
-    }
-
     let finalCompany = dreamCompany;
     let finalRole = targetRole;
+
+    // Safely load user profile via Admin DB (never fail request if Starter Tier restricts Admin SDK)
+    let profile: any = {};
+    const userRef = dbAdmin.collection('users').doc(userId);
+    let userSnapExists = false;
+    try {
+      const userSnap = await userRef.get();
+      if (userSnap.exists) {
+        userSnapExists = true;
+        profile = userSnap.data() || {};
+      }
+    } catch (adminReadErr: any) {
+      console.warn('Firestore Admin read user profile skipped:', adminReadErr?.message || adminReadErr);
+    }
 
     if (!finalCompany) {
       finalCompany =
@@ -975,13 +979,42 @@ app.post('/api/upload-and-analyze', upload.single('resume'), async (req, res) =>
         analyzedAt,
       };
 
+      try {
+        await dbAdmin.collection('resume_analyses').doc(`${userId}_${analysis.companyId}`).set(itemDocData);
+      } catch (dbErr) {
+        console.warn('Firestore Admin set resume_analyses custom doc skipped:', dbErr);
+      }
+
       allResults.push(itemDocData);
       if (analysis.companyId === compSlug || !primaryDocData) {
         primaryDocData = itemDocData;
       }
     }
 
+    if (primaryDocData) {
+      try {
+        await dbAdmin.collection('resume_analyses').doc(userId).set(primaryDocData);
+      } catch (dbErr) {
+        console.warn('Firestore Admin set resume_analyses primary doc skipped:', dbErr);
+      }
+    }
+
     const savedResumeUrl = `/uploads/resumes/${userId}/resume.${fileExt}`;
+    if (userSnapExists) {
+      try {
+        await userRef.update({
+          resumeUrl: savedResumeUrl,
+          resumeFileName: originalName,
+          resumeUploadedAt: analyzedAt,
+          resumeParsed: true,
+          onboardingCompleted: true,
+          dreamCompanies: targetCompanies,
+          dreamRoles: [finalRole],
+        });
+      } catch (dbErr) {
+        console.warn('Firestore Admin update user profile skipped:', dbErr);
+      }
+    }
 
     res.json({
       success: true,
@@ -1063,10 +1096,22 @@ app.post('/api/run-full-analysis', async (req, res) => {
   }
 
   try {
-    // 1. Read client profile payload (client SDK + firestore.rules handle Firestore persistence)
-    const profile: any = req.body.profile ? { ...req.body.profile } : {};
+    // 1. Safely load profile (Admin SDK or client profile payload — never crash on Starter Tier IAM)
+    let profile: any = req.body.profile ? { ...req.body.profile } : {};
+    const userRef = dbAdmin.collection('users').doc(userId);
+    let userSnapExists = false;
+    try {
+      const userSnap = await userRef.get();
+      if (userSnap.exists) {
+        userSnapExists = true;
+        profile = { ...profile, ...(userSnap.data() || {}) };
+      }
+    } catch (adminErr: any) {
+      console.warn('Firestore Admin read skipped in run-full-analysis:', adminErr?.message || adminErr);
+    }
 
     if (Object.keys(profile).length === 0 && !req.body.resumeText) {
+      // Also check if an uploaded file exists on disk for userId before failing
       const fallbackDir = path.join(process.cwd(), 'uploads', 'resumes', userId);
       if (!fs.existsSync(fallbackDir)) {
         res.status(404).json({ error: 'User workspace profile or resume file not found. Please upload your resume first.' });
@@ -1217,7 +1262,20 @@ app.post('/api/run-full-analysis', async (req, res) => {
         analyzedAt: analysis.analyzedAt,
       };
 
+      try {
+        await dbAdmin.collection('resume_analyses').doc(analysisId).set(docData);
+      } catch (dbErr) {
+        console.warn('Firestore Admin set resume_analyses doc skipped:', dbErr);
+      }
       results.push(docData);
+    }
+
+    if (userSnapExists) {
+      try {
+        await userRef.update({ resumeParsed: true });
+      } catch (dbErr) {
+        console.warn('Firestore Admin update user profile parsed state skipped:', dbErr);
+      }
     }
 
     res.json({

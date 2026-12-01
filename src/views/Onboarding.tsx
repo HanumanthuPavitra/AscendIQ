@@ -7,8 +7,7 @@ import {
   ArrowRight, ShieldAlert, LogOut, Loader2, Search, Check, FileText, Upload
 } from 'lucide-react';
 import { ref, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
-import { doc, setDoc } from 'firebase/firestore';
-import { storage, db, isMockFirebase } from '../lib/firebase';
+import { storage, isMockFirebase } from '../lib/firebase';
 
 const PRODUCT_COMPANIES = [
   'Google', 'Microsoft', 'Amazon', 'Meta', 'Apple', 'Netflix', 'Oracle', 'Adobe', 'Cisco', 
@@ -177,18 +176,10 @@ export default function Onboarding() {
         throw new Error(data.error || 'Resume verification failed on server.');
       }
       if (Array.isArray(data.results)) {
-        if (shouldUseMock) {
-          try {
-            localStorage.setItem('ascendiq_mock_analyses', JSON.stringify(data.results));
-          } catch {
-            // ignore
-          }
-        } else if (currentUser?.uid) {
-          for (const r of data.results) {
-            await setDoc(doc(db, 'resume_analyses', `${currentUser.uid}_${r.companyId}`), r).catch((dbErr) =>
-              console.warn('Client resume_analyses save skipped in onboarding:', dbErr)
-            );
-          }
+        try {
+          localStorage.setItem('ascendiq_mock_analyses', JSON.stringify(data.results));
+        } catch {
+          // ignore
         }
       }
       return data;
