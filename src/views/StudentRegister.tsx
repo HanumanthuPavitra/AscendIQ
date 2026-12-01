@@ -131,50 +131,33 @@ export default function StudentRegister() {
     }
   };
 
-  const selectResumeFile = (file: File) => {
-    const ext = file.name.split('.').pop()?.toLowerCase();
-    const isPdfOrDocx =
-      ext === 'pdf' ||
-      ext === 'docx' ||
-      file.type === 'application/pdf' ||
-      file.type === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
-
-    if (!isPdfOrDocx) {
-      setError('Unsupported file type. Please upload a valid PDF or DOCX resume.');
-      return;
-    }
-    if (file.size > 10 * 1024 * 1024) {
-      setError('File size too large. The maximum supported size is 10 MB.');
-      return;
-    }
-    setResumeFile(file);
-    setError('');
-  };
-
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
     e.stopPropagation();
     setDragActive(false);
 
     if (e.dataTransfer.files && e.dataTransfer.files[0]) {
-      selectResumeFile(e.dataTransfer.files[0]);
+      const file = e.dataTransfer.files[0];
+      const ext = file.name.split('.').pop()?.toLowerCase();
+      if (ext === 'pdf' || ext === 'docx') {
+        setResumeFile(file);
+        setError('');
+      } else {
+        setError('Unsupported file type. Please upload a valid PDF or DOCX manual resume.');
+      }
     }
   };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
-      selectResumeFile(e.target.files[0]);
-      e.target.value = '';
-    }
-  };
-
-  const parseErrorMessage = async (res: Response, fallbackMsg: string) => {
-    const raw = await res.text();
-    try {
-      const parsed = JSON.parse(raw);
-      return parsed?.error || fallbackMsg;
-    } catch {
-      return raw && raw.length < 300 ? raw : fallbackMsg;
+      const file = e.target.files[0];
+      const ext = file.name.split('.').pop()?.toLowerCase();
+      if (ext === 'pdf' || ext === 'docx') {
+        setResumeFile(file);
+        setError('');
+      } else {
+        setError('Unsupported file type. Please upload a valid PDF or DOCX manual resume.');
+      }
     }
   };
 
@@ -187,18 +170,6 @@ export default function StudentRegister() {
 
     setLoading(true);
     try {
-      // 0. Validate resume PDF/DOCX on backend BEFORE creating auth account
-      const validateFormData = new FormData();
-      validateFormData.append('resume', resumeFile);
-      const validateRes = await fetch('/api/validate-resume', {
-        method: 'POST',
-        body: validateFormData
-      });
-      if (!validateRes.ok) {
-        const msg = await parseErrorMessage(validateRes, 'Server rejected resume file');
-        throw new Error(msg);
-      }
-
       // 1. Create Firebase Authentication account and initial local/online profile
       await register(
         name.trim(), 
@@ -229,8 +200,8 @@ export default function StudentRegister() {
       });
 
       if (!res.ok) {
-        const msg = await parseErrorMessage(res, 'Server rejected resume upload');
-        throw new Error(msg);
+        const errData = await res.json();
+        throw new Error(errData.error || 'Server rejected resume upload');
       }
 
       // 4. Force state synchronization and navigate to Student Dashboard Overview
