@@ -1,0 +1,8 @@
+{
+  "name": "AscendIQ",
+  "description": "An AI-powered interview preparation and skill gap detection software to land your dream jobs in top tech companies.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

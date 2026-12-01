@@ -1,0 +1,547 @@
+{
+  "entities": {
+    "User": {
+      "title": "User Profile",
+      "description": "Represents a student developer account profile containing system and professional metadata.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "The unique Firebase Authentication UID of the student."
+        },
+        "name": {
+          "type": "string",
+          "description": "Full name of the student."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Email address of the student."
+        },
+        "mobile": {
+          "type": "string",
+          "description": "10-digit mobile number."
+        },
+        "dreamCompanies": {
+          "type": "array",
+          "description": "Target corporate entities the student wants to join."
+        },
+        "dreamRoles": {
+          "type": "array",
+          "description": "Target workforce titles the student wants to obtain."
+        },
+        "resumeUrl": {
+          "type": "string",
+          "description": "URL link to the uploaded resume document, if any (otherwise empty string)."
+        },
+        "resumeFileName": {
+          "type": "string",
+          "description": "Friendly file name of the resume (otherwise empty string)."
+        },
+        "resumeUploadedAt": {
+          "type": "string",
+          "description": "The date and time string representing when the resume was uploaded to Firebase Storage."
+        },
+        "onboardingCompleted": {
+          "type": "boolean",
+          "description": "Indicator of whether the onboarding checklist has been fully satisfied. This is initialized to false upon account creation and can only be set to true by the authenticated user associated with that document."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp indicating when the account was registered."
+        }
+      },
+      "required": [
+        "uid",
+        "name",
+        "email",
+        "mobile",
+        "dreamCompanies",
+        "dreamRoles",
+        "resumeUrl",
+        "resumeFileName",
+        "onboardingCompleted",
+        "createdAt"
+      ]
+    },
+    "Company": {
+      "title": "Company Dossier",
+      "description": "Information about a company including hiring processes and eligibility filters.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "The unique slug identifier of the company."
+        },
+        "name": {
+          "type": "string",
+          "description": "Human readable brand name of the company."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["Product-Based", "Service-Based", "Startup"],
+          "description": "The classification code of the organization."
+        },
+        "description": {
+          "type": "string",
+          "description": "A comprehensive introductory paragraph about the enterprise."
+        },
+        "logoUrl": {
+          "type": "string",
+          "description": "URL link to the company's icon asset."
+        },
+        "hiringProcess": {
+          "type": "string",
+          "description": "Details about typical coding tests and interview stages."
+        },
+        "eligibilityCriteria": {
+          "type": "string",
+          "description": "Academic minimums, background targets, or skill preferences."
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "category",
+        "description",
+        "logoUrl",
+        "hiringProcess",
+        "eligibilityCriteria"
+      ]
+    },
+    "CompanySkill": {
+      "title": "Company Skill",
+      "description": "Predefined technical skills mapping to a particular company's requirements.",
+      "type": "object",
+      "properties": {
+        "companyId": {
+          "type": "string",
+          "description": "The identifier of the target company."
+        },
+        "skillName": {
+          "type": "string",
+          "description": "The name of the skill."
+        },
+        "description": {
+          "type": "string",
+          "description": "Details about why this professional skill is needed and what is assessed."
+        },
+        "importanceLevel": {
+          "type": "string",
+          "enum": ["High", "Medium", "Low"],
+          "description": "How critical this skill is for clearing interviews."
+        },
+        "learningResources": {
+          "type": "array",
+          "description": "A curated list of learning and tutorial resources."
+        },
+        "practiceResources": {
+          "type": "array",
+          "description": "A curated list of practical coding and challenge resources."
+        },
+        "estimatedHours": {
+          "type": "number",
+          "description": "The estimated preparation hours required to clear this skill gap."
+        }
+      },
+      "required": [
+        "companyId",
+        "skillName",
+        "description",
+        "importanceLevel",
+        "learningResources",
+        "practiceResources",
+        "estimatedHours"
+      ]
+    },
+    "StudentSkillProgress": {
+      "title": "Student Skill Progress",
+      "description": "Tracks the student's preparation progress for a specific corporate target skill.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "The student user's UID."
+        },
+        "companyId": {
+          "type": "string",
+          "description": "The company's ID slug."
+        },
+        "skillName": {
+          "type": "string",
+          "description": "The exact skill name being tracked."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Not Started", "In Progress", "Completed"],
+          "description": "The status of preparation/readiness."
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "Timestamp ISO string representing last update."
+        }
+      },
+      "required": [
+        "userId",
+        "companyId",
+        "skillName",
+        "status",
+        "updatedAt"
+      ]
+    },
+    "StudentResourceProgress": {
+      "title": "Student Resource Progress",
+      "description": "Tracks the student's progress on an individual study/practice resource.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "The student user's UID."
+        },
+        "companyId": {
+          "type": "string",
+          "description": "The company's ID slug."
+        },
+        "skillName": {
+          "type": "string",
+          "description": "The corresponding parent skill name of the resource."
+        },
+        "resourceTitle": {
+          "type": "string",
+          "description": "The actual title/name of the learning or practice resource."
+        },
+        "resourceType": {
+          "type": "string",
+          "enum": ["Learn", "Practice"],
+          "description": "The classification of resource track."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Not Started", "In Progress", "Completed"],
+          "description": "The completion status."
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "Timestamp ISO string representing last update."
+        }
+      },
+      "required": [
+        "userId",
+        "companyId",
+        "skillName",
+        "resourceTitle",
+        "resourceType",
+        "status",
+        "updatedAt"
+      ]
+    },
+    "InterviewQuestion": {
+      "title": "Interview Question",
+      "description": "Frequently asked interview questions configured for corporate entities.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "The unique UUID of the question."
+        },
+        "companyId": {
+          "type": "string",
+          "description": "The target company's slug identifier."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["Aptitude", "DSA", "Programming", "Databases", "Operating Systems", "Computer Networks", "System Design", "Behavioral", "HR Questions", "Company Specific"],
+          "description": "The core topic of this question."
+        },
+        "difficulty": {
+          "type": "string",
+          "enum": ["Easy", "Medium", "Hard"],
+          "description": "The grading difficulty of clearance."
+        },
+        "question": {
+          "type": "string",
+          "description": "Prompt of the question."
+        },
+        "answer": {
+          "type": "string",
+          "description": "Calculated model answer skeleton."
+        },
+        "explanation": {
+          "type": "string",
+          "description": "Conceptual breakdown or analysis."
+        }
+      },
+      "required": [
+        "id",
+        "companyId",
+        "category",
+        "difficulty",
+        "question",
+        "answer",
+        "explanation"
+      ]
+    },
+    "StudentInterviewProgress": {
+      "title": "Student Interview Progress",
+      "description": "Tracks individual student progress status on individual corporate interview questions.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "The student user's UID."
+        },
+        "questionId": {
+          "type": "string",
+          "description": "The unique ID of the interview question."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Not Practiced", "Practicing", "Completed"],
+          "description": "The status of practice / preparedness."
+        },
+        "bookmarked": {
+          "type": "boolean",
+          "description": "Indicates if the student has bookmarked this interview question."
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "Timestamp ISO string representing last update."
+        }
+      },
+      "required": [
+        "userId",
+        "questionId",
+        "status",
+        "updatedAt"
+      ]
+    },
+    "ResumeAnalysis": {
+      "title": "Resume Analysis Result",
+      "description": "Results of analyzing student resumes against specific target company skills.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "The student user's UID."
+        },
+        "companyId": {
+          "type": "string",
+          "description": "The unique slug identifier of the evaluated company."
+        },
+        "extractedSkills": {
+          "type": "object",
+          "description": "Parsed candidate skills from their resume."
+        },
+        "matchedSkills": {
+          "type": "array",
+          "description": "List of required skills successfully matched in the resume."
+        },
+        "missingSkills": {
+          "type": "array",
+          "description": "List of required skills missing from the resume."
+        },
+        "readinessScore": {
+          "type": "number",
+          "description": "Standard compatibility percentage from 0 to 100."
+        },
+        "strengths": {
+          "type": "array",
+          "description": "List of strengths identified in the resume."
+        },
+        "improvements": {
+          "type": "array",
+          "description": "List of potential improvements for candidate."
+        },
+        "analyzedAt": {
+          "type": "string",
+          "description": "Analysis ISO time string."
+        }
+      },
+      "required": [
+        "userId",
+        "companyId",
+        "extractedSkills",
+        "matchedSkills",
+        "missingSkills",
+        "readinessScore",
+        "strengths",
+        "improvements",
+        "analyzedAt"
+      ]
+    },
+    "Roadmap": {
+      "title": "Skills Roadmap",
+      "description": "Tailored career skills preparation roadmap generated for a specific student and target company.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "The student user's UID."
+        },
+        "companyId": {
+          "type": "string",
+          "description": "The unique slug identifier of the target company."
+        },
+        "immediateSkills": {
+          "type": "array",
+          "description": "List of critical missing skills needing immediate study."
+        },
+        "highPrioritySkills": {
+          "type": "array",
+          "description": "List of skills required for core interviews."
+        },
+        "mediumPrioritySkills": {
+          "type": "array",
+          "description": "List of supporting technologies and systems."
+        },
+        "advancedSkills": {
+          "type": "array",
+          "description": "List of optional extra credentials or systems."
+        },
+        "generatedAt": {
+          "type": "string",
+          "description": "ISO format date-time of generation."
+        }
+      },
+      "required": [
+        "userId",
+        "companyId",
+        "immediateSkills",
+        "highPrioritySkills",
+        "mediumPrioritySkills",
+        "advancedSkills",
+        "generatedAt"
+      ]
+    },
+    "MockTest": {
+      "title": "Mock Test",
+      "description": "Information about a mock test including active questions and allowed duration.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "The unique UUID of the mock test."
+        },
+        "title": {
+          "type": "string",
+          "description": "The title of the mock test."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["Aptitude", "DSA", "Programming", "CS Fundamentals", "System Design", "Company Specific"],
+          "description": "The core topic of this mock test."
+        },
+        "companyId": {
+          "type": "string",
+          "description": "Optional associated company slug."
+        },
+        "duration": {
+          "type": "number",
+          "description": "The mock test limit duration in minutes."
+        },
+        "questions": {
+          "type": "array",
+          "description": "The list of assessment questions each having id, question, options and correctAnswer."
+        },
+        "totalMarks": {
+          "type": "number",
+          "description": "Max possible score / marks on this exam."
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "category",
+        "duration",
+        "questions",
+        "totalMarks"
+      ]
+    },
+    "MockTestResult": {
+      "title": "Mock Test Result",
+      "description": "The scoring details and time metrics of a student's mock test evaluation.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "The unique user UID of the student."
+        },
+        "testId": {
+          "type": "string",
+          "description": "The identifier of the mock test."
+        },
+        "score": {
+          "type": "number",
+          "description": "The raw scored marks."
+        },
+        "percentage": {
+          "type": "number",
+          "description": "Evaluated percentage value of the student's attempt."
+        },
+        "timeTaken": {
+          "type": "number",
+          "description": "Total duration used in seconds."
+        },
+        "attemptedAt": {
+          "type": "string",
+          "description": "The ISO timestamp representing when the test was finalized."
+        }
+      },
+      "required": [
+        "userId",
+        "testId",
+        "score",
+        "percentage",
+        "timeTaken",
+        "attemptedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/mock_tests/{testId}": {
+      "schema": "MockTest",
+      "description": "Global collection containing standard and custom mock exams."
+    },
+    "/mock_test_results/{resultId}": {
+      "schema": "MockTestResult",
+      "description": "Stores final score assessments and attempt records per user."
+    },
+    "/roadmaps/{roadmapId}": {
+      "schema": "Roadmap",
+      "description": "Visual career roadmap documents mapped by individual student to targeted corporate platforms."
+    },
+    "/users/{uid}": {
+      "schema": "User",
+      "description": "Saves student configuration parameters, resume links, and dashboard state."
+    },
+    "/companies/{companyId}": {
+      "schema": "Company",
+      "description": "Stores professional dossiers, interview routes and dynamic qualifications per entity."
+    },
+    "/company_skills/{skillId}": {
+      "schema": "CompanySkill",
+      "description": "Predefined corporate skills required by organizations."
+    },
+    "/student_skill_progress/{progressId}": {
+      "schema": "StudentSkillProgress",
+      "description": "Individual student learning progress/status records database."
+    },
+    "/student_resource_progress/{progressId}": {
+      "schema": "StudentResourceProgress",
+      "description": "Saves fine-grained progress metrics on individual resources."
+    },
+    "/interview_questions/{questionId}": {
+      "schema": "InterviewQuestion",
+      "description": "Frequently asked interview questions configured for corporate entity paths."
+    },
+    "/student_interview_progress/{progressId}": {
+      "schema": "StudentInterviewProgress",
+      "description": "Individual student practice status tracking on individual corporate interview questions."
+    },
+    "/resume_analysis/{analysisId}": {
+      "schema": "ResumeAnalysis",
+      "description": "Results of analyzing student resumes against company standard requirements."
+    }
+  }
+}

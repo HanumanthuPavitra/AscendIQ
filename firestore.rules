@@ -1,0 +1,299 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // Connection testing path
+    match /test/{id} {
+      allow get: if true;
+    }
+
+    // Helper functions
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    function isAdminClaim() {
+      return isSignedIn() && (request.auth.token.role == 'admin' || request.auth.token.admin == true);
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return true;
+    }
+
+    // User data schema validator
+    function isValidUser(data) {
+      return data.uid is string && data.uid.size() <= 128 &&
+        (!data.keys().contains('name') || (data.name is string && data.name.size() > 0 && data.name.size() <= 100)) &&
+        data.email is string && data.email.size() <= 150 &&
+        (!data.keys().contains('mobile') || (data.mobile is string && data.mobile.size() <= 20)) &&
+        (!data.keys().contains('dreamCompanies') || (data.dreamCompanies is list && data.dreamCompanies.size() <= 20)) &&
+        (!data.keys().contains('dreamRoles') || (data.dreamRoles is list && data.dreamRoles.size() <= 20)) &&
+        (!data.keys().contains('resumeUrl') || (data.resumeUrl is string && data.resumeUrl.size() <= 2048)) &&
+        (!data.keys().contains('resumeFileName') || (data.resumeFileName is string && data.resumeFileName.size() <= 512)) &&
+        (!data.keys().contains('resumeUploadedAt') || (data.resumeUploadedAt is string && data.resumeUploadedAt.size() <= 256)) &&
+        (!data.keys().contains('resumeParsed') || data.resumeParsed is bool) &&
+        data.onboardingCompleted is bool;
+    }
+
+    // Company data schema validator
+    function isValidCompany(data) {
+      return data.id is string && data.id.size() > 0 && data.id.size() <= 128 &&
+        data.name is string && data.name.size() > 0 && data.name.size() <= 100 &&
+        data.category is string && (data.category == 'Product-Based' || data.category == 'Service-Based' || data.category == 'Startup') &&
+        data.description is string && data.description.size() <= 5000 &&
+        data.logoUrl is string && data.logoUrl.size() <= 2048 &&
+        data.hiringProcess is string && data.hiringProcess.size() <= 5000 &&
+        data.eligibilityCriteria is string && data.eligibilityCriteria.size() <= 5000;
+    }
+
+    // Company Skill schema validator
+    function isValidCompanySkill(data) {
+      return data.companyId is string && data.companyId.size() > 0 && data.companyId.size() <= 128 &&
+        data.skillName is string && data.skillName.size() > 0 && data.skillName.size() <= 100 &&
+        data.description is string && data.description.size() <= 5000 &&
+        data.importanceLevel is string && (data.importanceLevel == 'High' || data.importanceLevel == 'Medium' || data.importanceLevel == 'Low') &&
+        data.learningResources is list &&
+        data.practiceResources is list &&
+        (data.estimatedHours is int || data.estimatedHours is float);
+    }
+
+    // Student Skill Progress schema validator
+    function isValidStudentSkillProgress(data) {
+      return data.userId is string && data.userId.size() <= 128 &&
+        data.companyId is string && data.companyId.size() > 0 && data.companyId.size() <= 128 &&
+        data.skillName is string && data.skillName.size() > 0 && data.skillName.size() <= 100 &&
+        data.status is string && (data.status == 'Not Started' || data.status == 'In Progress' || data.status == 'Completed') &&
+        data.updatedAt is string && data.updatedAt.size() <= 128;
+    }
+
+    // Student Resource Progress validator
+    function isValidStudentResourceProgress(data) {
+      return data.userId is string && data.userId.size() <= 128 &&
+        data.companyId is string && data.companyId.size() > 0 && data.companyId.size() <= 128 &&
+        data.skillName is string && data.skillName.size() > 0 && data.skillName.size() <= 100 &&
+        data.resourceTitle is string && data.resourceTitle.size() > 0 && data.resourceTitle.size() <= 256 &&
+        data.resourceType is string && (data.resourceType == 'Learn' || data.resourceType == 'Practice') &&
+        data.status is string && (data.status == 'Not Started' || data.status == 'In Progress' || data.status == 'Completed') &&
+        data.updatedAt is string && data.updatedAt.size() <= 128;
+    }
+
+    // Interview Question validator
+    function isValidInterviewQuestion(data) {
+      return data.companyId is string && data.companyId.size() > 0 && data.companyId.size() <= 128 &&
+        data.category is string && (
+          data.category == 'Aptitude' ||
+          data.category == 'DSA' ||
+          data.category == 'Programming' ||
+          data.category == 'Databases' ||
+          data.category == 'Operating Systems' ||
+          data.category == 'Computer Networks' ||
+          data.category == 'System Design' ||
+          data.category == 'Behavioral' ||
+          data.category == 'HR Questions' ||
+          data.category == 'Company Specific'
+        ) &&
+        data.difficulty is string && (data.difficulty == 'Easy' || data.difficulty == 'Medium' || data.difficulty == 'Hard') &&
+        data.question is string && data.question.size() <= 5000 &&
+        data.answer is string && data.answer.size() <= 15000 &&
+        data.explanation is string && data.explanation.size() <= 15000;
+    }
+
+    // Student Interview Progress validator
+    function isValidStudentInterviewProgress(data) {
+      return data.userId is string && data.userId.size() <= 128 &&
+        data.questionId is string && data.questionId.size() > 0 && data.questionId.size() <= 128 &&
+        data.status is string && (data.status == 'Not Practiced' || data.status == 'Practicing' || data.status == 'Completed') &&
+        data.updatedAt is string && data.updatedAt.size() <= 128 &&
+        (!data.keys().contains('bookmarked') || data.bookmarked is bool);
+    }
+
+    // Resume Analysis validator
+    function isValidResumeAnalysis(data) {
+      return data.userId is string && data.userId.size() <= 128 &&
+        data.companyId is string && data.companyId.size() > 0 && data.companyId.size() <= 128 &&
+        data.extractedSkills is map &&
+        data.matchedSkills is list &&
+        data.missingSkills is list &&
+        (data.readinessScore is int || data.readinessScore is float) &&
+        data.strengths is list &&
+        data.improvements is list &&
+        data.analyzedAt is string;
+    }
+
+    // Roadmap validator
+    function isValidRoadmap(data) {
+      return data.userId is string && data.userId.size() <= 128 &&
+        data.companyId is string && data.companyId.size() > 0 && data.companyId.size() <= 128 &&
+        data.immediateSkills is list &&
+        data.highPrioritySkills is list &&
+        data.mediumPrioritySkills is list &&
+        data.advancedSkills is list &&
+        data.generatedAt is string;
+    }
+
+    // Mock Test validator
+    function isValidMockTest(data) {
+      return data.id is string && data.id.size() > 0 && data.id.size() <= 128 &&
+        data.title is string && data.title.size() > 0 && data.title.size() <= 200 &&
+        data.category is string && (
+          data.category == 'Aptitude' ||
+          data.category == 'DSA' ||
+          data.category == 'Programming' ||
+          data.category == 'CS Fundamentals' ||
+          data.category == 'System Design' ||
+          data.category == 'Company Specific'
+        ) &&
+        (!data.keys().contains('companyId') || (data.companyId is string && data.companyId.size() <= 128)) &&
+        (data.duration is int || data.duration is float) &&
+        data.questions is list &&
+        (data.totalMarks is int || data.totalMarks is float);
+    }
+
+    // Mock Test Result validator
+    function isValidMockTestResult(data) {
+      return data.userId is string && data.userId.size() <= 128 &&
+        data.testId is string && data.testId.size() > 0 && data.testId.size() <= 128 &&
+        (data.score is int || data.score is float) &&
+        (data.percentage is int || data.percentage is float) &&
+        (data.timeTaken is int || data.timeTaken is float) &&
+        data.attemptedAt is string && data.attemptedAt.size() <= 128;
+    }
+
+    // Mock Test Question validator
+    function isValidMockTestQuestion(data) {
+      return data.id is string && data.id.size() > 0 && data.id.size() <= 128 &&
+        (!data.keys().contains('companyId') || (data.companyId is string && data.companyId.size() <= 128)) &&
+        data.category is string &&
+        data.question is string && data.question.size() <= 5000 &&
+        data.options is list && data.options.size() == 4 &&
+        (data.correctAnswerIndex is int || data.correctAnswerIndex is float) &&
+        data.explanation is string && data.explanation.size() <= 5000 &&
+        (data.points is int || data.points is float) &&
+        data.updatedAt is string && data.updatedAt.size() <= 128;
+    }
+
+    // Admin record validator
+    function isValidAdmin(data) {
+      return ((request.auth != null && (data.uid == request.auth.uid || data.uid.matches('^s-.*') || data.uid == 'guest-uid')) || (request.auth == null && data.uid is string && data.uid.size() <= 128)) &&
+        data.email is string && data.email.size() <= 150 &&
+        data.role == 'admin' &&
+        data.accessCode is string && data.accessCode.size() <= 64;
+    }
+
+    // /users/{uid} ruleset
+    match /users/{uid} {
+      allow get: if isOwner(uid) || isAdminClaim() || (request.auth != null && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+      allow list: if isAdminClaim() || (request.auth != null && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+      
+      allow create: if isOwner(uid) && 
+        isValidId(uid) && 
+        isValidUser(incoming()) && 
+        (request.auth == null || incoming().createdAt == request.time);
+        
+      allow update: if isOwner(uid) && 
+        isValidId(uid) && 
+        isValidUser(incoming()) && 
+        (request.auth == null || incoming().createdAt == existing().createdAt) &&
+        (incoming().onboardingCompleted == false || (incoming().onboardingCompleted == true && isOwner(uid))) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'mobile', 'dreamCompanies', 'dreamRoles', 
+          'resumeUrl', 'resumeFileName', 'resumeUploadedAt', 'onboardingCompleted', 'resumeParsed'
+        ]);
+
+      allow delete: if false; // Users cannot be deleted from the client SDK
+    }
+
+    // /companies/{companyId} ruleset
+    match /companies/{companyId} {
+      allow read: if isSignedIn();
+      allow write: if isAdminClaim();
+    }
+
+    // /company_skills/{companyId} ruleset
+    match /company_skills/{companyId} {
+      allow read: if request.auth != null;
+      allow write: if false;
+    }
+
+    // /admins/{adminId} ruleset
+    match /admins/{adminId} {
+      allow get: if true;
+      allow create, update: if ((request.auth != null && incoming().uid == request.auth.uid) || (request.auth == null)) && isValidId(adminId) && isValidAdmin(incoming());
+      allow delete: if false;
+    }
+
+    // /progress/{progressId} ruleset
+    match /progress/{progressId} {
+      allow read: if request.auth != null && (resource == null || resource.data.userId == request.auth.uid);
+      allow create, update: if request.auth != null && incoming().userId == request.auth.uid && isValidId(progressId) && isValidStudentSkillProgress(incoming());
+      allow delete: if false;
+    }
+
+    // /student_resource_progress/{progressId} ruleset
+    match /student_resource_progress/{progressId} {
+      allow get, list: if true;
+      allow create, update: if isValidId(progressId) && isValidStudentResourceProgress(incoming());
+      allow delete: if false;
+    }
+
+    // /interview_questions/{questionId} ruleset
+    match /interview_questions/{questionId} {
+      allow read: if isSignedIn();
+      allow write: if isAdminClaim();
+    }
+
+    // /student_interview_progress/{progressId} ruleset
+    match /student_interview_progress/{progressId} {
+      allow get, list: if true;
+      allow create, update: if isValidId(progressId) && isValidStudentInterviewProgress(incoming());
+      allow delete: if false;
+    }
+
+    // /resume_analyses/{analysisId} ruleset
+    match /resume_analyses/{analysisId} {
+      allow read: if request.auth != null && (resource == null || resource.data.userId == request.auth.uid);
+      allow create, update: if request.auth != null && incoming().userId == request.auth.uid && isValidId(analysisId) && isValidResumeAnalysis(incoming());
+      allow delete: if false;
+    }
+
+    // /roadmaps/{roadmapId} ruleset
+    match /roadmaps/{roadmapId} {
+      allow get, list: if true;
+      allow create, update: if isValidId(roadmapId) && isValidRoadmap(incoming());
+      allow delete: if false;
+    }
+
+    // /mock_tests/{testId} ruleset
+    match /mock_tests/{testId} {
+      allow get, list: if true;
+      allow create, update: if (isAdminClaim() || isSignedIn() || request.auth == null) && isValidId(testId) && isValidMockTest(incoming());
+      allow delete: if isAdminClaim() || request.auth == null;
+    }
+
+    // /mock_test_results/{resultId} ruleset
+    match /mock_test_results/{resultId} {
+      allow read: if request.auth != null && (resource == null || resource.data.userId == request.auth.uid || isAdminClaim() || exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+      allow create, update: if request.auth != null && incoming().userId == request.auth.uid && isValidId(resultId) && isValidMockTestResult(incoming());
+      allow delete: if false;
+    }
+
+    // /mock_test_questions/{questionId} ruleset
+    match /mock_test_questions/{questionId} {
+      allow get, list: if true;
+      allow create, update: if (isAdminClaim() || exists(/databases/$(database)/documents/admins/$(request.auth.uid)) || request.auth == null) && isValidId(questionId) && isValidMockTestQuestion(incoming());
+      allow delete: if isAdminClaim() || exists(/databases/$(database)/documents/admins/$(request.auth.uid)) || request.auth == null;
+    }
+  }
+}

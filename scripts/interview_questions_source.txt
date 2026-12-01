@@ -1,0 +1,599 @@
+Complete Google Interview Questions List (Basic → Advanced)
+
+1. Basic Programming Questions
+Reverse a string
+Check palindrome
+Find factorial using recursion
+Fibonacci series
+Find the largest number in an array
+
+2. Arrays Questions
+Two Sum
+Kadane’s Algorithm
+Maximum Subarray Sum
+Merge Intervals
+Find duplicates in an array
+Container with most water
+
+3. String Questions
+Anagram check
+Reverse words in a string
+Longest sub-string without repeating characters
+Valid Parentheses
+Implement strStr()
+Longest Palindromic Substring
+
+4. Linked List Questions
+Reverse a linked list
+Detect a cycle in a linked list
+Merge two sorted linked lists
+Remove N-th node from end of list
+Middle of the linked list
+
+5. Trees Questions
+Inorder traversal
+Preorder traversal
+Postorder traversal
+Height of a binary tree
+Validate Binary Search Tree
+Lowest Common Ancestor
+
+6. Dynamic Programming
+Fibonacci series using memoization
+Climbing stairs
+Longest Common Subsequence
+0-1 Knapsack problem
+Coin change problem
+
+7. System Design Questions
+Design URL Shortener (TinyURL)
+Design Twitter / Social Feed
+Design Uber / Ride Sharing
+Design Netflix / Video Streaming
+Design Cache (LRU / LFU Cache)
+Design Scalable Messaging App (WhatsApp)
+
+8. Operating Systems
+Explain the difference between processes and threads.
+What is Virtual Memory?
+Explain paging and segmentation.
+What is a deadlock? How can it be prevented?
+Explain CPU scheduling algorithms.
+
+9. DBMS
+What is Normalization? Explain 1NF, 2NF, 3NF, BCNF.
+Explain ACID properties.
+Write an SQL query to find the second highest salary.
+Difference between indexing and hashing.
+What is a Join? Explain INNER, LEFT, RIGHT, FULL joins.
+
+10. Networking
+Explain the OSI model 7 layers.
+Difference between TCP and UDP.
+How does HTTPS make connections secure?
+What is DNS and how does it work?
+What is a 3-way handshake?
+
+11. OOPs
+Explain 4 pillars of OOPs (Encapsulation, Inheritance, Polymorphism, Abstraction).
+Difference between Abstract Class and Interface.
+What is Method Overriding vs Method Overloading?
+Explain static vs dynamic binding.
+
+12. Cloud
+What is serverless computing?
+Explain SaaS vs PaaS vs IaaS.
+What is virtualization?
+How does Auto-scaling work in AWS?
+
+13. Security
+Explain public key cryptography.
+What are SQL Injection attacks and how to prevent them?
+What is XSS (Cross Site Scripting)?
+What is biometric authentication security?
+
+14. Behavioral
+Tell me about a time you had a conflict with a teammate.
+How do you handle tight deadlines and high stress?
+Why Google? What interests you about our culture?
+Describe a time you failed and what you learned.
+
+15. Aptitude
+Find the next number in the series: 2, 4, 8, 16, 32, ...
+A train crosses a bridge of length 500m in 40 seconds. Find the speed of the train.
+Logical reasoning puzzles.
+
+
+Microsoft interview questions:
+
+1. Basic Programming
+Fibonacci number calculation
+Check prime number
+Check leap year
+Swap two numbers without third variable
+
+2. Arrays
+Rotate array by K steps
+Find middle element
+Find subarray with given sum
+Product of array except self
+
+3. String
+First unique character
+Implement atoi()
+Wildcard Matching
+Group Anagrams
+
+4. DBMS
+What is a primary key vs foreign key?
+Explain database transactions.
+How does indexing speed up search?
+
+5. Operating Systems
+What is multi-threading?
+Difference between mutex and semaphore.
+Explain garbage collection.
+
+6. Behavioral
+Tell me about a project you are most proud of.
+How do you handle feedback and criticism?
+Why Microsoft?
+
+
+Amazon Interview Questions (Basic → Advanced):
+
+1. Arrays
+Two Sum
+Three Sum
+Subarray Sum Equals K
+Move Zeroes
+
+2. System Design
+Design Amazon E-commerce shopping cart
+Design Amazon Delivery API and tracking system
+Design Rate Limiter
+
+3. DBMS
+NoSQL vs SQL databases when to use
+Explain sharding and partitioning
+
+4. Behavioral
+Amazon Leadership Principles: Customer Obsession
+Tell me about a time you went above and beyond for a customer.
+
+
+meta interview questions from basic to advanced:
+
+1. Arrays & Strings
+Roman to Integer
+Integer to Roman
+Valid Palindrome II
+Subarray Sums
+
+2. Graphs & Trees
+Binary Tree Right Side View
+Clone Graph
+Course Schedule
+
+3. System Design
+Design Facebook Messenger
+Design Instagram Photo Feed
+Design live streaming reactions counter
+
+4. Behavioral
+Focus on Impact: How do you choose what projects to work on?
+Describe a time you disagreed with your manager.
+
+
+Apple Interview Questions (Basic → Advanced)
+
+1. Basic Programming
+Reverse bits of a 32-bit unsigned integer
+Power of Two check
+
+2. System Design
+Design search autocomplete for App Store
+Design iMessage end-to-end delivery confirmation
+
+3. Behavioral
+Why Apple? How do you align with Apple's craft and detail priorities?
+
+
+Netflix Interview Questions — Basic to Advanced
+
+1. System Design
+Design Netflix Content Delivery Network (Open Connect)
+Design real-time video encoding pipeline
+
+2. DBMS
+How Netflix uses Cassandra for user bookmarks and viewing history
+Explain replication factor
+
+3. Behavioral
+Describe your experience with Freedom and Responsibility culture.
+
+
+Oracle Interview Questions — Basic to Advanced
+
+1. DBMS & Databases
+Explain Oracle architecture (SGA, PGA, tablespaces)
+Difference between DELETE and TRUNCATE
+Write an analytical query (ROW_NUMBER over partition)
+
+2. Operating Systems
+How database writes correspond to OS disk caching and direct I/O
+Explain file systems
+
+
+Adobe Careers Interview Questions (Basic → Advanced)
+
+1. Graphics & Algorithms
+Design a canvas rendering layer (Layers, Groups, Undo actions)
+Calculate intersection of bounding boxes
+
+2. System Design
+Design Creative Cloud collaboration sync service
+Design PDF cloud parser and converter queue
+
+3. Behavioral
+Tell me about a time you brought creativity or an alternative perspective to work.
+
+
+Cisco Careers Interview Questions (Basic → Advanced)
+
+1. Networking
+Difference between IPv4 and IPv6
+How BGP routing protocol works
+What is VLAN and subnetting?
+
+2. System Design
+Design a packet sniffer and analyzer dashboard
+Design IoT security gateway
+
+
+Most Asked NVIDIA Interview Questions (Basic → Advanced)
+
+1. Hardware & Concurrency
+Explain GPU vs CPU architecture
+What is shared memory in CUDA?
+Write a basic matrix multiplication in parallel blocks
+
+2. Operating Systems
+Explain hardware-level interrupts and registers
+Difference between user mode and kernel mode
+
+
+[Intel] Interview Questions
+
+1. Architecture & Low-level
+Explain cache coherency protocols (MESI)
+What is pipe-lining in CPU design?
+How does virtual address translation occur in hardware?
+
+
+[Qualcomm] Interview Questions
+
+1. Embedded Systems & C
+Explain volatile keyword in C
+Write a macro to set and clear a bit in a register
+Explain interrupt service routines constraints
+
+
+[PayPal] Interview Questions
+
+1. System Design
+Design PayPal instant payment processing ledger
+Explain idempotent APIs and transaction replay protection
+
+2. DBMS
+How to handle distributed transactions across payment Microservices
+
+
+[Salesforce] Interview Questions
+
+1. System Design
+Design Salesforce Multi-tenant cloud database architecture
+Explain API limits and request throttling
+
+
+[Uber] Interview Questions
+
+1. System Design
+Design Uber geospatial indexing (H3, S2 geometry lookup for drivers)
+Design ride matching state machine
+
+
+[Atlassian] Interview Questions
+
+1. System Design
+Design Jira issue tracker backlog and real-time sprint board
+Explain polling vs websockets for live updates
+
+
+[SAP] Interview Questions
+
+1. Enterpise Systems & Databases
+Explain ERP system architecture
+In-memory database architecture (SAP HANA features)
+
+
+[VMware]Interview Questions
+
+1. System virtualization
+Explain hypervisor Type 1 vs Type 2
+How does memory ballooning work in ESXi?
+
+
+[ServiceNow] Interview Questions
+
+1. Databases & Workflows
+Explain relational mapping in Service Catalog instances
+Write a workflow script with event triggers
+
+
+Zoho Interview Questions
+
+1. Arrays
+Max product subarray
+Find duplicate in array
+
+2. DBMS
+Configure database schemas for microservices
+Explain database recovery log mechanism
+
+
+TCS Interview Questions Database
+
+1. Programming Languages
+Difference between compiler and interpreter
+Explain static variables in Java
+What is a pointer in C?
+
+2. DBMS
+What is a database schema?
+Write SQL query to count employees by department
+
+3. Behavioral
+Explain your final year project.
+Why TCS? What is your view on long-term commitment?
+
+
+# [Infosys] Interview Questions
+
+1. Technical
+Write a recursive program to reverse a string.
+Explain the main difference between JDK, JRE, and JVM.
+What is a thread pool?
+
+2. DBMS
+Explain Referential Integrity constraint in SQL.
+How to find duplicates in a table?
+
+3. Behavioral
+Are you comfortable with relocating to different company offices?
+How do you handle team members who are not performing?
+
+
+Tech Mahindra Interview Questions
+
+1. Network & Cloud
+Explain cloud computing service models
+Difference between Hub and Switch in networking
+
+2. Behavioral
+Describe a challenging task you completed successfully.
+
+
+# [Wipro](https://www.wipro.com) Interview Questions
+
+1. Programming
+Reverse an array
+Check if number is Armstrong
+Check anagram of two strings
+
+2. DBMS
+What are locks in SQL? Difference between Shared and Exclusive lock.
+
+
+# [hcltech.com](https://reference-url-citation.invalid/0) Interview Questions
+
+1. Programming
+Swap two strings without third variable
+Find duplicate characters in a string
+
+2. Networks
+Difference between router and switch
+
+
+# [Accenture](https://www.accenture.com/) Interview Questions
+
+1. Technical
+What is SDLC? Explain Agile waterfall methodology.
+Difference between structured programming and object-oriented programming.
+
+2. Behavioral
+Explain Accenture core values. How do you practice stewardship?
+
+
+Cognizant Interview Questions
+
+1. Programming
+Write a program to count vowels and consonants in a string
+Check if a year is a leap year
+
+2. DBMS
+Explain foreign key cascading delete
+
+
+[Capgemini](https://www.capgemini.com?utm_source=chatgpt.com) Interview Questions
+
+1. Programming
+Find largest and smallest element in array
+Remove whitespaces from string
+
+2. Behavioral
+Are you willing to work in night shifts?
+
+
+# [IBM] Interview Questions
+
+1. Mainframe & Programming
+Explain IBM mainframe fundamentals
+What is carbon design system?
+Write a binary search algorithm recursively
+
+2. DBMS
+Explain distributed databases and commit protocols
+
+
+# [Deloitte] Interview Questions
+
+1. Business & Consulting Tech
+Explain ERP Salesforce systems configuration
+What is requirement gathering phase in consulting?
+
+2. Behavioral
+How would you manage a client who doesn't agree with your timeline?
+
+
+# [PwC] Interview Questions
+
+1. Risk & InfoSec
+What is risk assessment in Software Security?
+What is compliance audit?
+
+
+# [EY] Interview Questions
+
+1. Audit & Technology
+What is identity and access management (IAM) role?
+Explain blockchain database characteristics
+
+
+# [KPMG] Interview Questions
+
+1. Analytics & Strategy
+How is big data processed in modern businesses?
+Explain master data management
+
+
+# [DXC Technology] Interview Questions
+
+1. Systems
+Explain virtual desktop infrastructure configuration
+How do backup recovery windows work?
+
+
+# [LTIMindtree] Interview Questions
+
+1. FrontEnd
+Explain React Virtual DOM and hydration
+Difference between var, let, and const in JavaScript
+
+
+# [Mphasis] Interview Questions
+
+1. Technical
+Explain garbage collection in Java
+Write code to sort an array using bubble sort
+
+
+# [Hexaware Technologies] Interview Questions
+
+1. Programming
+Check if string contains only digits
+Check palindrome number
+
+
+For Persistent Systems, this is the structured questions list:
+
+1. Programming & Cloud
+Explain Docker containers vs Virtual Machines
+What is the use of lambda functions?
+Write a function to search element in a sorted array
+
+
+VIRTUSA INTERVIEW QUESTIONS DATABASE
+
+1. Full Stack
+What is RESTful API design?
+Explain React state management with Redux
+What is Cross-Origin Resource Sharing (CORS)?
+
+
+[Swiggy] Interview Questions
+
+1. System Design
+Design Swiggy delivery dispatch system (assign driver to merchant)
+Design restaurant catalog scaling during high traffic seasons
+
+
+[Flipkart] Interview Questions
+
+1. Arrays
+Find three numbers in array that sum to a target value
+Find smallest missing positive integer
+
+
+[Zomato] Interview Questions
+
+1. System Design
+Design Zomato restaurant search indexing by geolocation
+Design real-time order tracking notifications
+
+
+[Meesho] Interview Questions
+
+1. System Design
+Design Meesho social selling share link and catalog index
+How to optimize image storage for millions of small resellers
+
+
+Razorpay Interview Questions
+
+1. Technical & API
+Design Razorpay refund reconciliation API
+Explain webhook retries and dynamic exponential backoff
+
+
+COMPANY: PhonePe
+
+1. Scaling
+Design PhonePe transactions ledger database schema
+Explain double spending issue resolution in transaction logs
+
+
+COMPANY: Freshworks
+
+1. System Design
+Design Freshdesk multi-channel ticketing routing system
+Explain CRM contact data normalization
+
+
+COMPANY: CRED
+
+1. Architecture
+Design CRED coins and rewards ledger mapping
+Explain premium visual rendering and UI animation loops logic
+
+
+Interview Questions — [Groww]
+
+1. Fintech
+Design investment portfolio stock live price stream system
+Explain secure user authentication for mutual fund purchases
+
+
+COMPANY: Myntra
+
+1. Catalog Design
+Design Myntra size and recommendations engine based on shopping history
+Explain catalog filters search scaling in massive seasonal sales
+
+
+BIRLASOFT INTERVIEW QUESTIONS DATABASE
+
+1. Programming
+Find second largest number in array
+Explain Java collection framework hierarchy
+What is the use of static variable?
