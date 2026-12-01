@@ -6,8 +6,8 @@ import {
   AlertCircle, Loader2, Save, Sparkles, ShieldCheck,
   Upload, Download, ExternalLink, FileText, RefreshCw
 } from 'lucide-react';
-import { doc, setDoc } from 'firebase/firestore';
-import { db } from '../lib/firebase';
+import { ref, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
+import { storage, isMockFirebase } from '../lib/firebase';
 
 export default function StudentProfile() {
   const { userProfile, updateProfile, reloadProfile, currentUser, isMockMode } = useAuth();
@@ -29,46 +29,14 @@ export default function StudentProfile() {
   const [showUpload, setShowUpload] = useState(false);
   const [uploadError, setUploadError] = useState('');
 
-  const persistClientAnalyses = async (results: any[], uid: string) => {
-    if (!Array.isArray(results) || results.length === 0) return;
-    if (isMockMode) {
-      localStorage.setItem('ascendiq_mock_analyses', JSON.stringify(results));
-      return;
-    }
-    for (const r of results) {
-      try {
-        await setDoc(doc(db, 'resume_analyses', `${uid}_${r.companyId}`), r);
-      } catch (dbErr) {
-        console.warn('Client resume_analyses sync skipped:', dbErr);
-      }
-    }
-  };
-
   const validateAndUploadFile = async (file: File) => {
     setUploadError('');
-
-    // Client pre-checks before hitting backend
-    if (file.size === 0) {
-      setUploadError('This file is empty (0 bytes) and cannot be analyzed. Please upload a valid PDF or DOCX resume.');
-      return;
-    }
-    if (file.size > 10 * 1024 * 1024) {
-      setUploadError('File size exceeds the 10 MB limit. Please upload a smaller PDF or DOCX resume.');
-      return;
-    }
-    const ext = file.name.split('.').pop()?.toLowerCase();
-    if (ext !== 'pdf' && ext !== 'docx') {
-      setUploadError('Unsupported file format. Only PDF and DOCX resume files are accepted.');
-      return;
-    }
-
     setUploading(true);
     setUploadProgress(20);
 
     try {
-      const uid = currentUser?.uid || userProfile?.uid || '';
       const formData = new FormData();
-      formData.append('userId', uid);
+      formData.append('userId', currentUser?.uid || '');
       formData.append('resume', file);
       
       const compList = dreamCompaniesJoined
@@ -82,7 +50,6 @@ export default function StudentProfile() {
         .filter(x => x.length > 0);
 
       formData.append('dreamCompany', compList[0] || 'Google');
-      formData.append('dreamCompanies', JSON.stringify(compList.length > 0 ? compList : ['Google']));
       formData.append('targetRole', rolesList[0] || 'Software Engineer');
 
       setUploadProgress(50);
@@ -91,31 +58,21 @@ export default function StudentProfile() {
         body: formData
       });
 
-      const resData = await res.json().catch(() => ({}));
       if (!res.ok) {
-        // Validation failed -> do NOT modify userProfile or previous resume_analyses
-        throw new Error(resData.error || 'Server rejected file upload & analysis');
+        const errData = await res.json();
+        throw new Error(errData.error || 'Server rejected file upload & analysis');
       }
-
-      await updateProfile({
-        resumeUrl: resData.resumeUrl,
-        resumeFileName: resData.resumeFileName || file.name,
-        resumeUploadedAt: resData.resumeUploadedAt || new Date().toISOString(),
-        resumeParsed: true
-      });
-      await persistClientAnalyses(resData.results || [], uid);
 
       setUploadProgress(100);
       setUploading(false);
       setShowUpload(false);
-      setStatusMsg('Resume verified and analyzed successfully across your target companies!');
-      setTimeout(() => setStatusMsg(''), 4000);
       
+      // Sync the updated state securely
       await reloadProfile();
 
     } catch (err: any) {
       console.error("Resume update error:", err);
-      setUploadError(err.message || 'File upload failed. Existing resume data has been preserved.');
+      setUploadError(err.message || 'File upload failed. Please try again.');
       setUploading(false);
       setUploadProgress(null);
     }
@@ -215,12 +172,10 @@ export default function StudentProfile() {
 
       if (didCompanyChange || didRoleChange) {
         setStatusMsg('Initiating automated AI re-analysis for your new target profile...');
-        const uid = currentUser?.uid || userProfile?.uid || '';
         
         const formData = new FormData();
-        formData.append('userId', uid);
+        formData.append('userId', currentUser?.uid || '');
         formData.append('dreamCompany', compList[0] || 'Google');
-        formData.append('dreamCompanies', JSON.stringify(compList.length > 0 ? compList : ['Google']));
         formData.append('targetRole', rolesList[0] || 'Software Engineer');
 
         const reAnalyzeRes = await fetch('/api/upload-and-analyze', {
@@ -228,17 +183,11 @@ export default function StudentProfile() {
           body: formData
         });
 
-        const reAnalyzeData = await reAnalyzeRes.json().catch(() => ({}));
         if (!reAnalyzeRes.ok) {
-          if (reAnalyzeRes.status === 400) {
-            setStatusMsg('Profile updated! Upload a PDF or DOCX resume to generate target analysis.');
-          } else {
-            throw new Error(reAnalyzeData.error || 'Automated background alignment analysis could not be completed.');
-          }
-        } else {
-          await persistClientAnalyses(reAnalyzeData.results || [], uid);
-          setStatusMsg('Your Student Profile has been saved and resume successfully re-analyzed matching your new targets!');
+          throw new Error('Automated background alignment analysis could not be parsed.');
         }
+
+        setStatusMsg('Your Student Profile has been saved and resume successfully re-analyzed matching your new targets!');
       } else {
         setStatusMsg('Your Student Profile has been synchronized with the cloud database successfully!');
       }

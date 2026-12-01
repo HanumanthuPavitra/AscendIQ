@@ -113,95 +113,59 @@ export default function Onboarding() {
 
   const validateAndUploadFile = async (file: File) => {
     setError('');
+    setResumeUploaded(false);
 
-    // 1. Client-side pre-checks: empty file, max 10 MB, PDF/DOCX extension
-    if (file.size === 0) {
-      setError('This file is empty (0 bytes) and cannot be analyzed. Please upload a valid PDF or DOCX resume.');
-      return;
-    }
-
+    // 1. Validation: Max File Size: 10 MB
     const maxSizeBytes = 10 * 1024 * 1024;
     if (file.size > maxSizeBytes) {
-      setError('File size exceeds the 10 MB limit. Please upload a smaller PDF or DOCX resume.');
+      setError('File size too large. The maximum supported size is 10 MB.');
       return;
     }
 
+    // 2. Validation: Accepted Types: PDF, DOCX
     const fileExtension = file.name.split('.').pop()?.toLowerCase();
-    if (fileExtension !== 'pdf' && fileExtension !== 'docx') {
-      setError('Unsupported format. Please upload a valid PDF or DOCX resume.');
+    const isAcceptedType = fileExtension === 'pdf' || fileExtension === 'docx' || 
+                           file.type === 'application/pdf' || 
+                           file.type === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+
+    if (!isAcceptedType) {
+      setError('Unsupported format. Please upload a valid PDF or DOCX file.');
       return;
     }
 
-    // 2. Server-side validation (MIME/magic bytes + extraction/OCR + document classification)
+    // Start upload process
     setUploading(true);
-    setUploadProgress(15);
+    setUploadProgress(10);
 
-    try {
-      const valForm = new FormData();
-      valForm.append('resume', file);
-      const valRes = await fetch('/api/validate-resume', {
-        method: 'POST',
-        body: valForm
-      });
-      const valData = await valRes.json().catch(() => ({}));
-      if (!valRes.ok || !valData.valid) {
-        setError(valData.error || 'This document does not appear to be a valid resume.');
-        setUploading(false);
-        setUploadProgress(null);
-        return;
-      }
-    } catch (valErr: any) {
-      setError(valErr?.message || 'Unable to validate this document. Please check your connection and try again.');
-      setUploading(false);
-      setUploadProgress(null);
-      return;
-    }
-
-    setUploadProgress(45);
     const uploadedAtString = new Date().toLocaleString();
     const shouldUseMock = isMockMode || isMockFirebase || !storage || !currentUser;
 
-    // Also persist & analyze on server disk so Dashboard scans can always access the validated file
-    const uid = currentUser?.uid || userProfile?.uid || `s-${Date.now()}`;
-    const persistToServer = async () => {
-      const fd = new FormData();
-      fd.append('userId', uid);
-      fd.append('dreamCompany', selectedCompanies[0] || 'Google');
-      fd.append('dreamCompanies', JSON.stringify(selectedCompanies.length > 0 ? selectedCompanies : ['Google']));
-      fd.append('targetRole', selectedRoles[0] || 'Software Engineer');
-      fd.append('resume', file);
-      const res = await fetch('/api/upload-and-analyze', { method: 'POST', body: fd });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        throw new Error(data.error || 'Resume verification failed on server.');
-      }
-      if (Array.isArray(data.results)) {
-        try {
-          localStorage.setItem('ascendiq_mock_analyses', JSON.stringify(data.results));
-        } catch {
-          // ignore
-        }
-      }
-      return data;
-    };
-
     if (shouldUseMock) {
-      try {
-        setUploadProgress(75);
-        const serverData = await persistToServer();
-        setUploadProgress(100);
-        setResumeUrl(serverData.resumeUrl || URL.createObjectURL(file));
-        setResumeFileName(file.name);
-        setResumeUploadedAt(uploadedAtString);
-        setResumeUploaded(true);
-        setUploading(false);
-      } catch (err: any) {
-        setError(err?.message || 'Resume validation failed.');
-        setUploading(false);
-        setUploadProgress(null);
-      }
+      // Create progress simulation
+      let progress = 10;
+      const interval = setInterval(async () => {
+        progress += 20;
+        if (progress >= 100) {
+          clearInterval(interval);
+          setUploadProgress(100);
+          
+          try {
+            const mockUrl = URL.createObjectURL(file);
+            setResumeUrl(mockUrl);
+            setResumeFileName(file.name);
+            setResumeUploadedAt(uploadedAtString);
+            setResumeUploaded(true);
+            setUploading(false);
+          } catch (err: any) {
+            setError('Simulated upload failed: ' + (err.message || 'Error sync.'));
+            setUploading(false);
+          }
+        } else {
+          setUploadProgress(progress);
+        }
+      }, 150);
     } else {
-      // Real Storage upload + server analysis backup
+      // Real Storage upload
       try {
         const fileRef = ref(storage, `resumes/${currentUser.uid}/${Date.now()}_${file.name}`);
         const uploadTask = uploadBytesResumable(fileRef, file);
@@ -209,7 +173,7 @@ export default function Onboarding() {
         uploadTask.on(
           'state_changed',
           (snapshot) => {
-            const pct = Math.max(45, Math.round((snapshot.bytesTransferred / snapshot.totalBytes) * 100));
+            const pct = Math.round((snapshot.bytesTransferred / snapshot.totalBytes) * 100);
             setUploadProgress(pct);
           },
           (err) => {
@@ -221,7 +185,6 @@ export default function Onboarding() {
           async () => {
             try {
               const url = await getDownloadURL(uploadTask.snapshot.ref);
-              await persistToServer().catch(() => null);
               setResumeUrl(url);
               setResumeFileName(file.name);
               setResumeUploadedAt(uploadedAtString);

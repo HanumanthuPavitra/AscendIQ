@@ -1,8 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { auth, db } from '../lib/firebase';
-import { doc, updateDoc, setDoc } from 'firebase/firestore';
+import { auth } from '../lib/firebase';
 import { 
   Cpu, Mail, Lock, User, Phone, AlertCircle, ArrowLeft, ArrowRight, 
   Eye, EyeOff, Loader2, Upload, FileText, Building, Briefcase, CheckCircle2,
@@ -24,7 +23,7 @@ const PREDEFINED_ROLES = [
 
 export default function StudentRegister() {
   const navigate = useNavigate();
-  const { register, reloadProfile, isMockMode } = useAuth();
+  const { register, userProfile, loading: authLoading } = useAuth();
 
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -140,19 +139,11 @@ export default function StudentRegister() {
     if (e.dataTransfer.files && e.dataTransfer.files[0]) {
       const file = e.dataTransfer.files[0];
       const ext = file.name.split('.').pop()?.toLowerCase();
-      if (file.size === 0) {
-        setError('This file is empty (0 bytes) and cannot be analyzed. Please upload a valid PDF or DOCX resume.');
-        return;
-      }
-      if (file.size > 10 * 1024 * 1024) {
-        setError('File size exceeds the 10 MB limit. Please upload a smaller PDF or DOCX resume.');
-        return;
-      }
       if (ext === 'pdf' || ext === 'docx') {
         setResumeFile(file);
         setError('');
       } else {
-        setError('Unsupported file type. Please upload a valid PDF or DOCX resume.');
+        setError('Unsupported file type. Please upload a valid PDF or DOCX manual resume.');
       }
     }
   };
@@ -161,19 +152,11 @@ export default function StudentRegister() {
     if (e.target.files && e.target.files[0]) {
       const file = e.target.files[0];
       const ext = file.name.split('.').pop()?.toLowerCase();
-      if (file.size === 0) {
-        setError('This file is empty (0 bytes) and cannot be analyzed. Please upload a valid PDF or DOCX resume.');
-        return;
-      }
-      if (file.size > 10 * 1024 * 1024) {
-        setError('File size exceeds the 10 MB limit. Please upload a smaller PDF or DOCX resume.');
-        return;
-      }
       if (ext === 'pdf' || ext === 'docx') {
         setResumeFile(file);
         setError('');
       } else {
-        setError('Unsupported file type. Please upload a valid PDF or DOCX resume.');
+        setError('Unsupported file type. Please upload a valid PDF or DOCX manual resume.');
       }
     }
   };
@@ -187,21 +170,6 @@ export default function StudentRegister() {
 
     setLoading(true);
     try {
-      // 0. Strictly validate document BEFORE creating account or writing any data
-      const preValData = new FormData();
-      preValData.append('resume', resumeFile);
-      const valRes = await fetch('/api/validate-resume', {
-        method: 'POST',
-        body: preValData
-      });
-      const valPayload = await valRes.json().catch(() => ({}));
-      if (!valRes.ok || !valPayload.valid) {
-        throw new Error(
-          valPayload.error ||
-            'This file does not appear to be a valid resume. Please upload a clear PDF or DOCX resume.'
-        );
-      }
-
       // 1. Create Firebase Authentication account and initial local/online profile
       await register(
         name.trim(), 
@@ -210,23 +178,15 @@ export default function StudentRegister() {
         password,
         selectedCompanies,
         [selectedRole],
-        '',
+        `/uploads/resumes/pending/resume.pdf`, // placeholder URL updated on backend success
         resumeFile.name,
-        true
+        true // bypass onboarding steps directly
       );
 
       // 2. Fetch user uid (real or fallback mock ID)
-      let uid = auth.currentUser ? auth.currentUser.uid : '';
-      if (!uid) {
-        try {
-          const cachedStudent = JSON.parse(localStorage.getItem('ascendiq_student') || '{}');
-          uid = cachedStudent.id || `s-${Date.now()}`;
-        } catch {
-          uid = `s-${Date.now()}`;
-        }
-      }
+      const uid = auth.currentUser ? auth.currentUser.uid : 's-' + Date.now();
 
-      // 3. Perform validated file upload, extraction, and multi-stage analysis
+      // 3. Perform file upload, text extraction, and server Gemini analysis
       const formData = new FormData();
       formData.append('userId', uid);
       formData.append('dreamCompany', selectedCompanies[0] || 'Google');
@@ -239,51 +199,12 @@ export default function StudentRegister() {
         body: formData
       });
 
-      const resData = await res.json().catch(() => ({}));
       if (!res.ok) {
-        throw new Error(resData.error || 'Server rejected resume upload');
+        const errData = await res.json();
+        throw new Error(errData.error || 'Server rejected resume upload');
       }
 
-      // 4. Sync client Firestore / localStorage so Starter Tier projects also stay updated
-      if (auth.currentUser && !isMockMode) {
-        try {
-          await updateDoc(doc(db, 'users', auth.currentUser.uid), {
-            resumeUrl: resData.resumeUrl,
-            resumeFileName: resData.resumeFileName || resumeFile.name,
-            resumeUploadedAt: resData.resumeUploadedAt || new Date().toISOString(),
-            resumeParsed: true
-          });
-          if (Array.isArray(resData.results)) {
-            for (const r of resData.results) {
-              await setDoc(doc(db, 'resume_analyses', `${auth.currentUser.uid}_${r.companyId}`), r);
-            }
-          }
-          await reloadProfile();
-        } catch (syncErr) {
-          console.warn('Client Firestore sync after registration:', syncErr);
-        }
-      } else {
-        try {
-          const cachedStudent = JSON.parse(localStorage.getItem('ascendiq_student') || '{}');
-          localStorage.setItem(
-            'ascendiq_student',
-            JSON.stringify({
-              ...cachedStudent,
-              resumeUrl: resData.resumeUrl,
-              resumeFileName: resData.resumeFileName || resumeFile.name,
-              resumeUploadedAt: resData.resumeUploadedAt,
-              resumeParsed: true
-            })
-          );
-          if (Array.isArray(resData.results)) {
-            localStorage.setItem('ascendiq_mock_analyses', JSON.stringify(resData.results));
-          }
-        } catch {
-          // ignore storage quota
-        }
-      }
-
-      // 5. Navigate to Student Dashboard Overview
+      // 4. Force state synchronization and navigate to Student Dashboard Overview
       navigate('/student/dashboard');
 
     } catch (err: any) {

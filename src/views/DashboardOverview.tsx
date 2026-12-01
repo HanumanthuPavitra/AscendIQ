@@ -431,12 +431,23 @@ export default function DashboardOverview() {
       }
     });
 
-    // Filter out dismissed skills only
+    // Filter out "os", "python", "dsa" from the list of skills, and dismissed skills
     const filteredList = matchedSkillsList.filter(item => {
+      const nameLower = item.name.toLowerCase();
+      const isOs = /\bos\b/i.test(nameLower) || /operating system/i.test(nameLower);
+      const isPython = /python/i.test(nameLower);
+      const isDsa = /\bdsa\b/i.test(nameLower) || /data structures/i.test(nameLower) || /algorithms/i.test(nameLower);
+      
+      if (isOs || isPython || isDsa) {
+        return false;
+      }
+      
+      // Filter out dismissed skills
       const baseName = item.name.split(' (')[0];
       if (dismissedSkills.includes(item.name) || dismissedSkills.includes(baseName)) {
         return false;
       }
+      
       return true;
     });
 
